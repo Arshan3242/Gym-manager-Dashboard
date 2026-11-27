@@ -1268,6 +1268,30 @@ function sendExpiryReminder(member) {
 // PDF Receipt Generator (jsPDF) — triggered from receipt modal & member list
 // ==========================================================================
 function generateMemberReceiptPDF(member, paymentItem) {
+  // If member is not passed directly, try resolving from active modal state
+  if (!member) {
+    if (typeof activeReceiptMember !== 'undefined' && activeReceiptMember) {
+      member = activeReceiptMember;
+    } else {
+      if (typeof showToast === 'function') {
+        showToast('No member selected for receipt generation.', 'warning');
+      }
+      return;
+    }
+  }
+
+  // 1. Verify jsPDF library safely
+  const jsPDF = window.jspdf?.jsPDF || window.jsPDF;
+  if (!jsPDF) {
+    if (typeof showToast === 'function') {
+      showToast('PDF generator library not loaded. Opening WhatsApp reminder...', 'warning');
+    }
+    if (typeof getDirectWaLink === 'function') {
+      window.open(getDirectWaLink(member), '_blank');
+    }
+    return;
+  }
+
   // Resolve payment data
   const payments = member.payments || [];
   const payment = paymentItem ||
@@ -1286,7 +1310,22 @@ function generateMemberReceiptPDF(member, paymentItem) {
   const amountStr   = `Rs. ${amount.toLocaleString('en-IN')}`;
   const memberPhone = `+91 ${formatPhonePretty(member.phone)}`;
 
-  const { jsPDF } = window.jspdf;
+  // 2. Remove broken unicode characters & emojis for default helvetica font
+  const stripEmojis = (str) => {
+    if (!str) return '';
+    return String(str)
+      .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '')
+      .replace(/[✔✓❌✖]/g, '')
+      .replace(/₹/g, 'Rs. ')
+      .trim();
+  };
+
+  const cleanGymName    = stripEmojis(gymName) || 'Gym';
+  const cleanGymTagline = stripEmojis(gymTagline);
+  const cleanGymContact = stripEmojis(`${gymPhone}${gymPhone && gymAddress ? '  |  ' : ''}${gymAddress}`);
+  const cleanMemberName = stripEmojis(member.name) || 'Member';
+  const cleanPlanType   = stripEmojis(planType);
+
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a5' });
 
   const W = doc.internal.pageSize.getWidth();
@@ -1304,17 +1343,17 @@ function generateMemberReceiptPDF(member, paymentItem) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
   doc.setTextColor(255, 255, 255);
-  doc.text(gymName, W / 2, 20, { align: 'center' });
+  doc.text(cleanGymName, W / 2, 20, { align: 'center' });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(180, 180, 220);
-  doc.text(gymTagline, W / 2, 27, { align: 'center' });
+  doc.text(cleanGymTagline, W / 2, 27, { align: 'center' });
 
-  if (gymPhone || gymAddress) {
+  if (cleanGymContact) {
     doc.setFontSize(7);
     doc.setTextColor(150, 150, 190);
-    doc.text(`${gymPhone}${gymPhone && gymAddress ? '  |  ' : ''}${gymAddress}`, W / 2, 33, { align: 'center' });
+    doc.text(cleanGymContact, W / 2, 33, { align: 'center' });
   }
 
   // ── "FEE RECEIPT" title ───────────────────────────────────────
@@ -1344,9 +1383,9 @@ function generateMemberReceiptPDF(member, paymentItem) {
 
   // ── Detail rows ───────────────────────────────────────────────
   const rows = [
-    ['Member Name',   member.name || '—'],
+    ['Member Name',   cleanMemberName],
     ['Phone',         memberPhone],
-    ['Plan / Batch',  planType],
+    ['Plan / Batch',  cleanPlanType],
     ['Valid Till',    expiryDate],
     ['Amount Paid',   amountStr],
     ['Payment Status','PAID'],
@@ -1377,13 +1416,13 @@ function generateMemberReceiptPDF(member, paymentItem) {
       doc.setTextColor(16, 185, 129); // green
       doc.text(value, col2, rowY + 4, { align: 'right' });
     } else if (label === 'Payment Status') {
-      // PAID badge box
+      // PAID badge box without special unicode symbols
       doc.setFillColor(16, 185, 129);
       doc.roundedRect(col2 - 22, rowY - 1, 22, 8, 2, 2, 'F');
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.5);
       doc.setTextColor(255, 255, 255);
-      doc.text('✔ PAID', col2 - 11, rowY + 4.5, { align: 'center' });
+      doc.text('PAID', col2 - 11, rowY + 4.5, { align: 'center' });
     } else {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
@@ -1401,12 +1440,12 @@ function generateMemberReceiptPDF(member, paymentItem) {
   doc.line(10, 150, W - 10, 150);
   doc.setLineDashPattern([], 0);
 
-  // ── Footer note ───────────────────────────────────────────────
+  // ── Footer note without emojis ─────────────────────────────────
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(7);
   doc.setTextColor(100, 100, 150);
   doc.text('This is an official fee receipt. Please retain for your records.', W / 2, 157, { align: 'center' });
-  doc.text(`Thank you for training with ${gymName}! 💪`, W / 2, 163, { align: 'center' });
+  doc.text(`Thank you for training with ${cleanGymName}!`, W / 2, 163, { align: 'center' });
 
   // ── Watermark "PAID" stamp ────────────────────────────────────
   doc.saveGraphicsState();
@@ -1417,37 +1456,58 @@ function generateMemberReceiptPDF(member, paymentItem) {
   doc.text('PAID', W / 2, H / 2 + 10, { align: 'center', angle: 30 });
   doc.restoreGraphicsState();
 
-  // ── Generate PDF blob ─────────────────────────────────────────
+  // ── Generate PDF blob and File ──────────────────────────────
   const safeName = (member.name || 'Member').replace(/[^a-zA-Z0-9]/g, '_');
   const fileName = `Receipt_${safeName}.pdf`;
 
   const pdfBlob = doc.output('blob');
-
-  // ── Share or Download ─────────────────────────────────────────
-  const cleanPhone  = sanitizePhone(member.phone);
-  const shareNote   = encodeURIComponent('Please find your attached fee receipt PDF. 🧾');
-  const waFallback  = `https://wa.me/${cleanPhone}?text=${shareNote}`;
-
-  if (navigator.canShare && navigator.share) {
-    const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
-    if (navigator.canShare({ files: [pdfFile] })) {
-      navigator.share({
-        title: `Fee Receipt — ${member.name}`,
-        text: 'Please find your attached fee receipt PDF.',
-        files: [pdfFile]
-      }).catch(() => {
-        // Fallback: download + open WA
-        doc.save(fileName);
-        setTimeout(() => window.open(waFallback, '_blank', 'noopener,noreferrer'), 800);
-      });
-      return;
-    }
+  let pdfFile = null;
+  try {
+    pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
+  } catch (e) {
+    pdfFile = null;
   }
 
-  // Desktop / no Web Share API → auto-download + open WhatsApp with note
+  // 3. Build WhatsApp structured text receipt + attachment note
+  const cleanPhone = sanitizePhone(member.phone);
+  const baseMessage = (typeof generateWhatsAppMessage === 'function')
+    ? generateWhatsAppMessage(member)
+    : `Fee Receipt for ${member.name} (${amountStr})`;
+  const fullMessageWithNote = `${baseMessage}\n\n(PDF Receipt downloaded on device — please attach it here)`;
+  const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(fullMessageWithNote)}`;
+
+  // Mobile Web Share API flow (Triggered immediately with zero delay)
+  if (pdfFile && navigator.canShare && navigator.canShare({ files: [pdfFile] }) && navigator.share) {
+    navigator.share({
+      title: `Fee Receipt — ${member.name}`,
+      text: fullMessageWithNote,
+      files: [pdfFile]
+    }).catch((err) => {
+      // User cancelled or share aborted
+      if (err.name !== 'AbortError') {
+        console.warn('Web Share failed, downloading PDF directly:', err);
+        doc.save(fileName);
+        if (typeof showToast === 'function') {
+          showToast('PDF Downloaded! Attach the downloaded PDF in the opened WhatsApp chat.', 'info');
+        }
+      }
+    });
+    return;
+  }
+
+  // Desktop or browsers where file sharing is not supported:
+  // a) Immediately download the PDF
   doc.save(fileName);
-  setTimeout(() => window.open(waFallback, '_blank', 'noopener,noreferrer'), 800);
+
+  // b) Immediately open WhatsApp WITHOUT setTimeout (prevents popup blocking)
+  window.open(waUrl, '_blank');
+
+  // c) Show clear toast notification
+  if (typeof showToast === 'function') {
+    showToast('PDF Downloaded! Attach the downloaded PDF in the opened WhatsApp chat.', 'success');
+  }
 }
+window.generateMemberReceiptPDF = generateMemberReceiptPDF;
 
 // Helper: Initials for Avatar
 function getInitials(name) {

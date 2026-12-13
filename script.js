@@ -1877,9 +1877,7 @@ function renderMembersTable() {
 
             ${isPaid ? `
               <div class="mob-primary-action-row">
-                <button type="button" class="mob-btn mob-btn-receipt" onclick="openReceiptModal('${escapeHtml(member.id)}')">
-                  <span>Receipt (रसीद)</span>
-                </button>
+              
                 <button type="button" class="mob-btn mob-btn-wa-proof" onclick="generateMemberReceiptPDF(findMemberById('${escapeHtml(member.id)}'))">
                   <span>PDF Receipt</span>
                 </button>

@@ -1752,9 +1752,6 @@ function renderMembersTable() {
             </span>
             ${isPaid ? `
               <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px;">
-                <button type="button" class="btn-action-receipt" onclick="openReceiptModal('${escapeHtml(member.id)}')" title="View Digital Fee Receipt">
-                  <span>Receipt</span>
-                </button>
                 <button type="button" class="btn-action-history" onclick="openPaymentHistoryModal('${escapeHtml(member.id)}')" title="View Payment History">
                   <span>History</span>
                 </button>
@@ -3537,3 +3534,233 @@ function bindEvents() {
     }
   });
 }
+// ==========================================================================
+// 1-CLICK PROFESSIONAL PDF RECEIPT & WHATSAPP SHARE (FIXED & CRASH-FREE)
+// ==========================================================================
+window.generateMemberReceiptPDF = function(member, paymentItem) {
+  if (!member) {
+    if (typeof showToast === 'function') showToast('Member data not found!', 'error');
+    return;
+  }
+
+  // 1. Check jsPDF library
+  const jsPDF = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
+  if (!jsPDF) {
+    alert('PDF Library load nahi hui hai! Kripya apna Internet connection check karein aur page refresh karein.');
+    return;
+  }
+
+  try {
+    const payments = Array.isArray(member.payments) ? member.payments : [];
+    const payment = paymentItem || (payments.length > 0 ? payments[payments.length - 1] : null);
+
+    const gymName    = localStorage.getItem(STORAGE_KEY_GYM_NAME)    || DEFAULT_GYM_NAME;
+    const gymTagline = localStorage.getItem(STORAGE_KEY_GYM_TAGLINE) || DEFAULT_GYM_TAGLINE;
+    const gymPhone   = localStorage.getItem(STORAGE_KEY_GYM_PHONE)   || DEFAULT_GYM_PHONE || '';
+    const gymAddress = localStorage.getItem(STORAGE_KEY_GYM_ADDRESS) || DEFAULT_GYM_ADDRESS || '';
+
+    const receiptId   = payment?.receiptId || `#REC-${1000 + (parseInt((member.id || '').replace(/\D/g, ''), 10) || 1)}`;
+    const payDate     = payment?.exactTime  || formatDateDisplay(payment?.timestamp || member.paymentDate || new Date());
+    const expiryDate  = formatDateDisplay(payment?.expiryDate || member.expiryDate);
+    const planType    = payment?.planType   || member.planType || 'General Fitness & Gym Membership';
+    const amount      = Number(payment?.amount || member.amount || 0);
+    const amountStr   = `Rs. ${amount.toLocaleString('en-IN')}/-`;
+    const memberPhone = `+91 ${formatPhonePretty(member.phone)}`;
+
+    // Clean text helper (removes emojis that break jsPDF fonts)
+    const cleanText = (str) => {
+      if (!str) return '';
+      return String(str)
+        .replace(/[^\x20-\x7E]/g, '')
+        .replace(/₹/g, 'Rs. ')
+        .trim();
+    };
+
+    const cGymName    = cleanText(gymName) || 'FITNESS GYM';
+    const cGymTagline = cleanText(gymTagline);
+    const cGymContact = cleanText(`${gymPhone}${gymPhone && gymAddress ? ' | ' : ''}${gymAddress}`);
+    const cMemberName = cleanText(member.name) || 'Member';
+    const cPlanType   = cleanText(planType);
+
+    // 2. Create Clean White A5 Professional Invoice PDF
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a5' });
+    const W = doc.internal.pageSize.getWidth();  // 148mm
+    const H = doc.internal.pageSize.getHeight(); // 210mm
+
+    // White Background & Outer Border
+    doc.setFillColor(255, 255, 255);
+    doc.rect(0, 0, W, H, 'F');
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.5);
+    doc.rect(5, 5, W - 10, H - 10, 'S');
+
+    // Top Dark Navy Header Band
+    doc.setFillColor(15, 23, 42);
+    doc.rect(5, 5, W - 10, 38, 'F');
+
+    // Green Accent Strip under Header
+    doc.setFillColor(16, 185, 129);
+    doc.rect(5, 43, W - 10, 2, 'F');
+
+    // Gym Name & Details
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.setTextColor(255, 255, 255);
+    doc.text(cGymName.toUpperCase(), W / 2, 18, { align: 'center' });
+
+    if (cGymTagline) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(148, 163, 184);
+      doc.text(cGymTagline, W / 2, 25, { align: 'center' });
+    }
+
+    if (cGymContact) {
+      doc.setFontSize(7.5);
+      doc.setTextColor(203, 213, 225);
+      doc.text(cGymContact, W / 2, 32, { align: 'center' });
+    }
+
+    // Receipt Title & PAID Stamp
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(15, 23, 42);
+    doc.text('OFFICIAL FEE RECEIPT', 12, 55);
+
+    // Green PAID Badge on Top Right
+    doc.setFillColor(220, 252, 231);
+    doc.setDrawColor(16, 185, 129);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(W - 34, 49, 22, 8, 1.5, 1.5, 'FD');
+    doc.setFontSize(8.5);
+    doc.setTextColor(5, 150, 105);
+    doc.text('PAID', W - 23, 54.5, { align: 'center' });
+
+    // Receipt No & Date Box
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(12, 60, W - 24, 12, 2, 2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(`Receipt No: ${receiptId}`, 16, 67.5);
+    doc.text(`Date: ${cleanText(payDate)}`, W - 16, 67.5, { align: 'right' });
+
+    // Member Details Table
+    const details = [
+      ['Member Name', cMemberName],
+      ['Mobile Number', memberPhone],
+      ['Membership Plan', cPlanType],
+      ['Valid Till (Expiry)', cleanText(expiryDate)],
+      ['Payment Mode', 'Cash / UPI Verified']
+    ];
+
+    let yPos = 82;
+    details.forEach(([label, val], idx) => {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.text(label, 14, yPos);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(val, W - 14, yPos, { align: 'right' });
+
+      if (idx < details.length - 1) {
+        doc.setDrawColor(241, 245, 249);
+        doc.setLineWidth(0.3);
+        doc.line(14, yPos + 4, W - 14, yPos + 4);
+      }
+      yPos += 11;
+    });
+
+    // Total Amount Highlight Box
+    doc.setFillColor(236, 253, 245);
+    doc.setDrawColor(16, 185, 129);
+    doc.setLineWidth(0.5);
+    doc.roundedRect(12, yPos + 2, W - 24, 16, 2.5, 2.5, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(6, 95, 70);
+    doc.text('TOTAL AMOUNT PAID', 17, yPos + 11.5);
+
+    doc.setFontSize(13);
+    doc.setTextColor(5, 150, 105);
+    doc.text(amountStr, W - 17, yPos + 12, { align: 'right' });
+
+    // Footer & Signature
+    const footerY = H - 28;
+    doc.setDrawColor(203, 213, 225);
+    doc.line(W - 55, footerY, W - 14, footerY);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Authorized Signatory', W - 34.5, footerY + 4.5, { align: 'center' });
+
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text('Thank you for training with us! Stay Fit, Stay Strong.', W / 2, H - 11, { align: 'center' });
+
+    // 3. Prepare File & WhatsApp Link
+    const safeName = (member.name || 'Member').replace(/[^a-zA-Z0-9]/g, '_');
+    const fileName = `Receipt_${safeName}_${receiptId.replace('#', '')}.pdf`;
+    const pdfBlob = doc.output('blob');
+
+    const cleanPhone = sanitizePhone(member.phone);
+    const waMsg = `Hi *${member.name}*, aapki gym fee *₹${amount.toLocaleString('en-IN')}* receive ho gayi hai! ✅\n\n` +
+                  `📄 *Receipt ID:* ${receiptId}\n` +
+                  `⏳ *Valid Till:* ${expiryDate}\n\n` +
+                  `Thank you! 💪 - *${gymName}*`;
+    const waUrl = `https://wa.me{cleanPhone}?text=${encodeURIComponent(waMsg)}`;
+
+    // 4. Mobile Native Share (Sends actual PDF file directly to WhatsApp)
+    let fileObj = null;
+    try {
+      fileObj = new File([pdfBlob], fileName, { type: 'application/pdf' });
+    } catch (e) {
+      fileObj = null;
+    }
+
+    if (fileObj && navigator.canShare && navigator.canShare({ files: [fileObj] })) {
+      navigator.share({
+        files: [fileObj],
+        title: `Fee Receipt - ${member.name}`,
+        text: waMsg
+      }).catch((err) => {
+        if (err.name !== 'AbortError') {
+          doc.save(fileName);
+          openWhatsAppSafely(waUrl);
+        }
+      });
+      return;
+    }
+
+    // 5. Desktop Flow: Save PDF + Open WhatsApp without popup blocker
+    doc.save(fileName);
+    openWhatsAppSafely(waUrl);
+
+    if (typeof showToast === 'function') {
+      showToast('PDF Receipt downloaded! WhatsApp chat khul rahi hai — PDF attach kar dein.', 'success');
+    }
+
+  } catch (error) {
+    console.error('PDF Generation Error:', error);
+    alert('PDF banane mein error aaya: ' + error.message);
+  }
+};
+
+// Helper to bypass browser popup blockers when opening WhatsApp
+function openWhatsAppSafely(url) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+

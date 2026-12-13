@@ -55,17 +55,6 @@
           <span id="liveDateText">Today</span>
         </div>
 
-        <!-- Walk-In Enquiries / Leads Button -->
-        <button class="btn btn-secondary btn-leads-nav" id="openLeadsModalBtn" type="button" title="Walk-In Enquiries & Trial Leads">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-            <circle cx="8.5" cy="7" r="4"/>
-            <path d="M20 8v6M23 11h-6"/>
-          </svg>
-          <span class="nav-btn-label">Leads</span>
-          <span class="nav-count-pill" id="leadsCountBadge">0</span>
-        </button>
-
         <!-- Staff Mode / Owner PIN Lock Button -->
         <button class="btn btn-secondary btn-staff-lock" id="staffLockBtn" type="button" title="Toggle Staff / Receptionist Mode">
           <svg id="staffLockIcon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
@@ -1474,98 +1463,6 @@
           <button type="submit" class="btn btn-primary" id="confirmPinBtn">Unlock Owner Mode</button>
         </div>
       </form>
-    </div>
-  </div>
-
-  <!-- MODAL 11: Walk-In Enquiry & Trial Lead Tracker -->
-  <div class="modal-backdrop" id="leadsModalBackdrop" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-lg" role="dialog" aria-modal="true">
-      <div class="modal-header">
-        <div class="modal-title-wrap">
-          <div class="modal-icon-badge leads-icon-badge">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-              <circle cx="8.5" cy="7" r="4"/>
-              <path d="M20 8v6M23 11h-6"/>
-            </svg>
-          </div>
-          <div>
-            <h3 class="modal-title">Walk-In Enquiries & Trial Leads (नई पूछताछ)</h3>
-            <p class="modal-subtitle">Log walk-in prospects, track trial sessions & convert to active members in 1 click</p>
-          </div>
-        </div>
-        <button type="button" class="modal-close-btn" id="closeLeadsModalBtn">✕</button>
-      </div>
-
-      <div class="modal-body">
-        <!-- Quick Add Lead Form -->
-        <form id="leadForm" class="lead-add-card">
-          <div class="form-row two-cols">
-            <div class="form-group">
-              <label for="leadNameInput" class="form-label">Prospect Name <span class="required">*</span></label>
-              <input type="text" id="leadNameInput" class="form-control" placeholder="e.g. Rohan Mehta" required>
-            </div>
-            <div class="form-group">
-              <label for="leadPhoneInput" class="form-label">Phone Number <span class="required">*</span></label>
-              <input type="tel" id="leadPhoneInput" class="form-control" placeholder="e.g. 9876543210" required>
-            </div>
-          </div>
-
-          <div class="form-row leads-three-cols">
-            <div class="form-group">
-              <label for="leadPlanInput" class="form-label">Interested Plan</label>
-              <input type="text" id="leadPlanInput" class="form-control" list="leadPlanSuggestions" placeholder="e.g. Cardio & Strength">
-              <datalist id="leadPlanSuggestions">
-                <option value="General Fitness (1 Month)">
-                <option value="Cardio & Strength">
-                <option value="Weight Loss Transformation">
-                <option value="Quarterly Package (3 Months)">
-                <option value="Personal Training + Diet">
-              </datalist>
-            </div>
-            <div class="form-group">
-              <label for="leadTrialDateInput" class="form-label">Trial Date</label>
-              <input type="date" id="leadTrialDateInput" class="form-control">
-            </div>
-            <div class="form-group">
-              <label for="leadStatusSelect" class="form-label">Status</label>
-              <select id="leadStatusSelect" class="form-control">
-                <option value="New">🆕 New</option>
-                <option value="Trial Done">🏋️ Trial Done</option>
-                <option value="Follow-up">📞 Follow-up</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="lead-form-actions">
-            <button type="submit" class="btn btn-primary btn-sm">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5">
-                <line x1="12" y1="5" x2="12" y2="19"/>
-                <line x1="5" y1="12" x2="19" y2="12"/>
-              </svg>
-              <span>Log Walk-In Lead</span>
-            </button>
-          </div>
-        </form>
-
-        <!-- Lead Filter Pills -->
-        <div class="leads-filter-row">
-          <div class="filter-pills" id="leadFilterPills">
-            <button type="button" class="filter-pill active" data-lead-filter="all">All Leads</button>
-            <button type="button" class="filter-pill" data-lead-filter="New">🆕 New</button>
-            <button type="button" class="filter-pill" data-lead-filter="Trial Done">🏋️ Trial Done</button>
-            <button type="button" class="filter-pill" data-lead-filter="Follow-up">📞 Follow-up</button>
-          </div>
-          <span class="table-subtitle" id="leadsTotalCountText">0 leads</span>
-        </div>
-
-        <!-- Leads List -->
-        <div id="leadsListContainer" class="leads-list-container"></div>
-      </div>
-
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" id="closeLeadsFooterBtn">Close</button>
-      </div>
     </div>
   </div>
 

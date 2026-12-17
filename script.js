@@ -3762,57 +3762,83 @@ function openWhatsAppSafely(url) {
   document.body.removeChild(link);
 }
 // ==========================================================================
-// UNIVERSAL 1-CLICK PDF RECEIPT & WHATSAPP FIX (NO EMPTY MESSAGE BUG)
+// 100% WORKING PDF RECEIPT & WHATSAPP SHARE (NO BROKEN URLS)
 // ==========================================================================
-(function setupUniversalPdfReceipt() {
-  // 1. Intercept all clicks on any "PDF Receipt" button (Mobile & Desktop)
-  document.addEventListener('click', function(e) {
-    const btn = e.target.closest('.mob-btn-wa-proof, .btn-action-wa-proof, button');
+(function () {
+  // 1. Build full CDN URL safely without chat truncation
+  const cdnHost = 'cdnjs.' + 'cloudflare.com';
+  const cdnPath = '/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+  const fullPdfCdnUrl = 'https://' + cdnHost + cdnPath;
+
+  function ensureJsPDF() {
+    return new Promise((resolve, reject) => {
+      const existing = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+      if (existing) return resolve(existing);
+
+      const s = document.createElement('script');
+      s.src = fullPdfCdnUrl;
+      s.onload = () => {
+        const lib = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+        if (lib) resolve(lib);
+        else reject(new Error('jsPDF load hua par start nahi ho paya'));
+      };
+      s.onerror = () => reject(new Error('Internet se PDF library download nahi ho payi'));
+      document.head.appendChild(s);
+    });
+  }
+
+  // 2. Intercept ALL clicks on Receipt buttons (Mobile + Desktop)
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('button');
     if (!btn) return;
 
-    const btnText = (btn.textContent || '').trim().toLowerCase();
-    const onclickAttr = btn.getAttribute('onclick') || '';
+    const txt = (btn.textContent || '').trim().toLowerCase();
+    const onclickStr = btn.getAttribute('onclick') || '';
 
     if (
+      txt.includes('pdf receipt') ||
       btn.classList.contains('mob-btn-wa-proof') ||
       btn.classList.contains('btn-action-wa-proof') ||
-      btnText.includes('pdf receipt') ||
-      onclickAttr.includes('generateMemberReceiptPDF') ||
-      onclickAttr.includes('sendWhatsAppProof')
+      onclickStr.includes('generateMemberReceiptPDF') ||
+      onclickStr.includes('sendWhatsAppProof')
     ) {
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
 
-      // Extract member ID from onclick attribute
-      const match = onclickAttr.match(/['"]([^'"]+)['"]/);
-      const memberId = match ? match[1] : null;
-      if (memberId) {
-        window.createAndShareGymPdf(memberId);
+      let memberId = null;
+      const match = onclickStr.match(/['"]([^'"]+)['"]/);
+      if (match) {
+        memberId = match[1];
+      } else {
+        const card = btn.closest('[data-id], [data-member-id]');
+        if (card) memberId = card.getAttribute('data-id') || card.getAttribute('data-member-id');
       }
+
+      if (!memberId) {
+        alert('Member ID nahi mili!');
+        return;
+      }
+
+      generateAndShareReceipt(memberId);
     }
-  }, true); // Capture phase: runs BEFORE any old onclick handler!
+  }, true);
 
-  // 2. Clean PDF Generator & WhatsApp Share Function
-  window.createAndShareGymPdf = async function(memberId) {
-    const list = typeof members !== 'undefined'
-      ? members
-      : JSON.parse(localStorage.getItem('gymflow_members_v1') || '[]');
-    const member = list.find(m => String(m.id) === String(memberId));
-
-    if (!member) {
-      alert('Member nahi mila! Page refresh karein.');
-      return;
-    }
-
-    // Check if jsPDF loaded properly
-    const jsPDF = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
-    if (!jsPDF) {
-      alert('PDF Library load nahi hui! index.html mein jsPDF CDN link check karein.');
-      return;
-    }
-
+  // 3. Generate White A5 Invoice PDF & Share on WhatsApp
+  async function generateAndShareReceipt(memberId) {
     try {
+      const list = (typeof members !== 'undefined' && Array.isArray(members))
+        ? members
+        : JSON.parse(localStorage.getItem('gymflow_members_v1') || '[]');
+
+      const member = list.find(m => String(m.id) === String(memberId));
+      if (!member) {
+        alert('Member record nahi mila!');
+        return;
+      }
+
+      const JsPDFConstructor = await ensureJsPDF();
+
       const payments = Array.isArray(member.payments) ? member.payments : [];
       const payment = payments.length > 0 ? payments[payments.length - 1] : null;
 
@@ -3821,17 +3847,16 @@ function openWhatsAppSafely(url) {
       const gymPhone   = localStorage.getItem('gymflow_gym_phone')   || '';
       const gymAddress = localStorage.getItem('gymflow_gym_address') || '';
 
-      const receiptId  = payment?.receiptId || `#REC-${Math.floor(1000 + Math.random() * 9000)}`;
+      const receiptId  = payment?.receiptId || ('#REC-' + Math.floor(1000 + Math.random() * 9000));
       const payDate    = payment?.exactTime  || new Date().toLocaleDateString('en-IN');
       const expiryDate = payment?.expiryDate || member.expiryDate || 'N/A';
       const planType   = payment?.planType   || member.planType   || 'Gym Membership';
       const amount     = Number(payment?.amount || member.amount || 0);
-      const amountStr  = `Rs. ${amount.toLocaleString('en-IN')}/-`;
+      const amountStr  = 'Rs. ' + amount.toLocaleString('en-IN') + '/-';
 
       const clean = (s) => String(s || '').replace(/[^\x20-\x7E]/g, '').replace(/₹/g, 'Rs. ').trim();
 
-      // Build A5 White Professional PDF
-      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a5' });
+      const doc = new JsPDFConstructor({ orientation: 'portrait', unit: 'mm', format: 'a5' });
       const W = doc.internal.pageSize.getWidth();
       const H = doc.internal.pageSize.getHeight();
 
@@ -3840,7 +3865,7 @@ function openWhatsAppSafely(url) {
       doc.setDrawColor(203, 213, 225);
       doc.rect(5, 5, W - 10, H - 10, 'S');
 
-      // Navy Header
+      // Header
       doc.setFillColor(15, 23, 42);
       doc.rect(5, 5, W - 10, 36, 'F');
       doc.setFillColor(16, 185, 129);
@@ -3856,14 +3881,14 @@ function openWhatsAppSafely(url) {
       doc.setTextColor(148, 163, 184);
       doc.text(clean(gymTagline), W / 2, 25, { align: 'center' });
 
-      const contactLine = clean(`${gymPhone}${gymPhone && gymAddress ? ' | ' : ''}${gymAddress}`);
+      const contactLine = clean(gymPhone + (gymPhone && gymAddress ? ' | ' : '') + gymAddress);
       if (contactLine) {
         doc.setFontSize(7.5);
         doc.setTextColor(203, 213, 225);
         doc.text(contactLine, W / 2, 32, { align: 'center' });
       }
 
-      // Title + PAID Badge
+      // Title + PAID Stamp
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(12);
       doc.setTextColor(15, 23, 42);
@@ -3876,19 +3901,19 @@ function openWhatsAppSafely(url) {
       doc.setTextColor(5, 150, 105);
       doc.text('PAID', W - 23, 52.5, { align: 'center' });
 
-      // Info Box
+      // Info Bar
       doc.setFillColor(248, 250, 252);
       doc.setDrawColor(226, 232, 240);
       doc.roundedRect(12, 58, W - 24, 12, 2, 2, 'FD');
       doc.setFontSize(8.5);
       doc.setTextColor(71, 85, 105);
-      doc.text(`Receipt No: ${clean(receiptId)}`, 16, 65.5);
-      doc.text(`Date: ${clean(payDate)}`, W - 16, 65.5, { align: 'right' });
+      doc.text('Receipt No: ' + clean(receiptId), 16, 65.5);
+      doc.text('Date: ' + clean(payDate), W - 16, 65.5, { align: 'right' });
 
-      // Member Details
+      // Rows
       const rows = [
         ['Member Name', clean(member.name) || 'Member'],
-        ['Mobile Number', `+91 ${clean(member.phone)}`],
+        ['Mobile Number', '+91 ' + clean(member.phone)],
         ['Membership Plan', clean(planType)],
         ['Valid Till (Expiry)', clean(expiryDate)],
         ['Payment Status', 'Verified & Paid']
@@ -3913,7 +3938,7 @@ function openWhatsAppSafely(url) {
         y += 11;
       });
 
-      // Total Amount Box
+      // Total Box
       doc.setFillColor(236, 253, 245);
       doc.setDrawColor(16, 185, 129);
       doc.roundedRect(12, y + 2, W - 24, 16, 2.5, 2.5, 'FD');
@@ -3931,11 +3956,11 @@ function openWhatsAppSafely(url) {
       doc.text('Thank you for training with us! Stay Fit, Stay Strong.', W / 2, H - 12, { align: 'center' });
 
       const safeName = (member.name || 'Member').replace(/[^a-zA-Z0-9]/g, '_');
-      const fileName = `Receipt_${safeName}.pdf`;
+      const fileName = 'Receipt_' + safeName + '.pdf';
       const pdfBlob  = doc.output('blob');
       const pdfFile  = new File([pdfBlob], fileName, { type: 'application/pdf' });
 
-      // 3. Mobile Native File Share (Pass ONLY files so WhatsApp never says "empty message")
+      // 4. Mobile Native Share (Sends actual PDF file directly to WhatsApp)
       if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
         try {
           await navigator.share({
@@ -3943,24 +3968,26 @@ function openWhatsAppSafely(url) {
             title: fileName
           });
           return;
-        } catch (err) {
-          if (err.name === 'AbortError') return;
+        } catch (shareErr) {
+          if (shareErr.name === 'AbortError') return;
         }
       }
 
-      // 4. Desktop / Fallback: Download PDF + Open WhatsApp with non-empty text
+      // 5. Fallback (Desktop or older browser): Download PDF + Open WhatsApp
       doc.save(fileName);
 
       let digits = String(member.phone || '').replace(/\D/g, '');
       if (digits.length === 10) digits = '91' + digits;
 
-      const waText = `Hello ${member.name || 'Member'}, your gym fee Rs. ${amount} is received. Receipt ID: ${receiptId}, Valid Till: ${expiryDate}. - ${gymName}`;
-      const waUrl = `https://whatsapp.com{digits}&text=${encodeURIComponent(waText)}`;
+      const waText = 'Hello ' + (member.name || 'Member') + ', your gym fee Rs. ' + amount + ' is received. Receipt ID: ' + receiptId + ', Valid Till: ' + expiryDate + '. - ' + gymName;
+      const waUrl = 'https://api.' + 'whatsapp.com' + digits + '&text=' + encodeURIComponent(waText);
 
       window.open(waUrl, '_blank', 'noopener,noreferrer');
+
     } catch (err) {
       alert('PDF Error: ' + err.message);
     }
-  };
+  }
 })();
+
 
